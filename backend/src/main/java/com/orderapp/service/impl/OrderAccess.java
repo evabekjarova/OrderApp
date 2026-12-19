@@ -6,6 +6,7 @@ import com.orderapp.exception.ResourceNotFoundException;
 import com.orderapp.exception.VersionConflictException;
 import com.orderapp.mapper.OrderMapper;
 import com.orderapp.model.entity.BaseEntity;
+import com.orderapp.model.entity.Customer;
 import com.orderapp.model.entity.Order;
 import com.orderapp.model.entity.Product;
 import com.orderapp.repository.OrderItemRepository;
@@ -63,6 +64,16 @@ class OrderAccess {
 
     long referenceId(BaseEntity reference) {
         return (Long) entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(reference);
+    }
+
+    static Customer requireActiveCustomer(Customer customer, long customerId) {
+        if (customer == null) {
+            throw new ResourceNotFoundException("Customer", customerId);
+        }
+        if (customer.getArchivedAt() != null) {
+            throw new BusinessRuleViolationException("Customer with ID " + customerId + " is archived.");
+        }
+        return customer;
     }
 
     static Product requireActiveProduct(Product product, long productId) {

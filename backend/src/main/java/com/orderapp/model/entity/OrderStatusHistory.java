@@ -1,5 +1,6 @@
 package com.orderapp.model.entity;
 
+import com.orderapp.exception.BusinessRuleViolationException;
 import com.orderapp.model.enums.OrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -46,13 +47,22 @@ public class OrderStatusHistory extends BaseEntity {
     @Column(name = "changed_at", nullable = false, updatable = false, columnDefinition = "datetime2(3)")
     private LocalDateTime changedAt;
 
-    private OrderStatusHistory(Order order) {
+    private OrderStatusHistory(Order order, OrderStatus fromStatus, String reason) {
         this.order = order;
-        toStatus = OrderStatus.DRAFT;
+        this.fromStatus = fromStatus;
+        this.toStatus = order.getStatus();
+        this.reason = reason;
     }
 
     public static OrderStatusHistory initialDraft(Order order) {
         order.requireDraft();
-        return new OrderStatusHistory(order);
+        return new OrderStatusHistory(order, null, null);
+    }
+
+    public static OrderStatusHistory transition(Order order, OrderStatus fromStatus, String reason) {
+        if (fromStatus == null || !fromStatus.canTransitionTo(order.getStatus())) {
+            throw new BusinessRuleViolationException("Invalid order status history transition.");
+        }
+        return new OrderStatusHistory(order, fromStatus, reason);
     }
 }

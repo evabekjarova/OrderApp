@@ -4,8 +4,6 @@ import com.orderapp.dto.request.VersionRequest;
 import com.orderapp.dto.request.order.OrderRequests;
 import com.orderapp.dto.response.PageResponse;
 import com.orderapp.dto.response.order.OrderResponses;
-import com.orderapp.exception.BusinessRuleViolationException;
-import com.orderapp.exception.ResourceNotFoundException;
 import com.orderapp.mapper.OrderMapper;
 import com.orderapp.mapper.PageMapper;
 import com.orderapp.model.entity.Customer;
@@ -127,11 +125,6 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private Customer activeCustomer(long customerId) {
-        Customer customer = customers.findById(customerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
-        if (customer.getArchivedAt() != null) {
-            throw new BusinessRuleViolationException("Customer with ID " + customerId + " is archived.");
-        }
-        return customer;
+        return OrderAccess.requireActiveCustomer(customers.findById(customerId).orElse(null), customerId);
     }
 }

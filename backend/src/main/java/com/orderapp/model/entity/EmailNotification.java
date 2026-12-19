@@ -2,6 +2,7 @@ package com.orderapp.model.entity;
 
 import com.orderapp.model.enums.EmailDeliveryStatus;
 import com.orderapp.model.enums.EmailNotificationType;
+import com.orderapp.model.enums.OrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,6 +12,9 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -20,6 +24,7 @@ import org.hibernate.annotations.Nationalized;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 @Getter
@@ -38,6 +43,9 @@ public class EmailNotification extends AuditedEntity {
     private EmailNotificationType notificationType;
 
     @Nationalized
+    @NotBlank
+    @Email
+    @Size(max = 254)
     @Column(name = "recipient_email", length = 254, nullable = false)
     private String recipientEmail;
 
@@ -74,4 +82,21 @@ public class EmailNotification extends AuditedEntity {
     @Nationalized
     @Column(name = "last_error", length = 1000)
     private String lastError;
+
+    private EmailNotification(OrderStatusHistory event, String recipient, String subject, String messageBody,
+                              LocalDateTime nextAttemptAt) {
+        this.statusHistory = Objects.requireNonNull(event);
+        this.recipientEmail = Objects.requireNonNull(recipient);
+        this.subject = Objects.requireNonNull(subject);
+        this.messageBody = Objects.requireNonNull(messageBody);
+        this.nextAttemptAt = Objects.requireNonNull(nextAttemptAt);
+        this.pdfAttachmentRequired = event.getToStatus() == OrderStatus.CONFIRMED;
+        this.notificationType = pdfAttachmentRequired
+                ? EmailNotificationType.ORDER_CONFIRMATION : EmailNotificationType.ORDER_STATUS_CHANGED;
+    }
+
+    public static EmailNotification pending(OrderStatusHistory event, String recipient, String subject,
+                                            String messageBody, LocalDateTime nextAttemptAt) {
+        return new EmailNotification(event, recipient, subject, messageBody, nextAttemptAt);
+    }
 }

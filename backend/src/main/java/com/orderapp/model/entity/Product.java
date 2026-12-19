@@ -1,6 +1,7 @@
 package com.orderapp.model.entity;
 
 import com.orderapp.exception.BusinessRuleViolationException;
+import com.orderapp.exception.InsufficientStockException;
 import com.orderapp.exception.InvalidInventoryOperationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -69,6 +70,7 @@ public class Product extends NumberedEntity {
         if (quantity <= 0) {
             throw new InvalidInventoryOperationException("Restock quantity must be positive.");
         }
+        requireActiveForInventoryChange();
         return changeStock(quantity);
     }
 
@@ -76,14 +78,39 @@ public class Product extends NumberedEntity {
         if (quantityDelta == 0) {
             throw new InvalidInventoryOperationException("Stock adjustment must change the balance.");
         }
+        requireActiveForInventoryChange();
         return changeStock(quantityDelta);
     }
 
-    private long changeStock(long quantityDelta) {
+    public void requireAvailableStock(long quantity) {
+        requireActiveForInventoryChange();
+        if (quantity <= 0) {
+            throw new InvalidInventoryOperationException("Deduction quantity must be positive.");
+        }
+        if (stockQuantity < quantity) {
+            throw new InsufficientStockException(getId(), name, quantity, stockQuantity);
+        }
+    }
+
+    public long deductForOrder(long quantity) {
+        requireAvailableStock(quantity);
+        return changeStock(-quantity);
+    }
+
+    public long restoreForOrder(long quantity) {
+        if (quantity <= 0) {
+            throw new InvalidInventoryOperationException("Restoration quantity must be positive.");
+        }
+        return changeStock(quantity);
+    }
+
+    private void requireActiveForInventoryChange() {
         if (archivedAt != null) {
             throw new InvalidInventoryOperationException("Stock cannot be changed for an archived product.");
         }
+    }
 
+    private long changeStock(long quantityDelta) {
         long newBalance;
         try {
             newBalance = Math.addExact(stockQuantity, quantityDelta);

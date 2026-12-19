@@ -50,6 +50,9 @@ public final class OrderRequests {
             @NotNull @PositiveOrZero Long expectedVersion,
             @Size(max = 500) String reason
     ) {
+        public ChangeStatus {
+            reason = trimToNull(reason);
+        }
     }
 
     public record Search(

@@ -55,4 +55,6 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
             long orderId, StockMovementType movementType);
 
     boolean existsByOrder_IdAndProduct_IdAndMovementType(long orderId, long productId, StockMovementType movementType);
+
+    boolean existsByOrder_IdAndMovementType(long orderId, StockMovementType movementType);
 }

@@ -99,6 +99,23 @@ public class Order extends NumberedEntity {
         }
     }
 
+    public void requireTransitionTo(OrderStatus target) {
+        if (deletedAt != null) {
+            throw new BusinessRuleViolationException("A deleted order cannot change status.");
+        }
+        if (!status.canTransitionTo(target)) {
+            throw new BusinessRuleViolationException("Order status cannot change from " + status + " to " + target + ".");
+        }
+    }
+
+    public void transitionTo(OrderStatus target, LocalDateTime occurredAt) {
+        requireTransitionTo(target);
+        if (target == OrderStatus.CONFIRMED) {
+            confirmedAt = Objects.requireNonNull(occurredAt).truncatedTo(ChronoUnit.MILLIS);
+        }
+        status = target;
+    }
+
     private void copyCustomerSnapshot(Customer customer) {
         this.customer = Objects.requireNonNull(customer);
         customerName = customer.getName();

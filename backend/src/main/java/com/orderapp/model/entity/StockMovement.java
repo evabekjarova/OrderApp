@@ -19,6 +19,7 @@ import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.Nationalized;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -56,32 +57,48 @@ public class StockMovement extends BaseEntity {
     @Column(name = "occurred_at", nullable = false, updatable = false, columnDefinition = "datetime2(3)")
     private LocalDateTime occurredAt;
 
-    private StockMovement(Product product, StockMovementType type, long balanceBefore, String reason) {
+    private StockMovement(Product product, Order order, StockMovementType type, long balanceBefore, String reason) {
         long balanceAfter = product.getStockQuantity();
-        if (balanceBefore < 0 || balanceBefore == balanceAfter
-                || (type != StockMovementType.ADJUSTMENT && balanceBefore > balanceAfter)) {
+        long delta = balanceAfter - balanceBefore;
+        boolean validDirection = switch (type) {
+            case ORDER_DEDUCTION -> delta < 0;
+            case ADJUSTMENT -> delta != 0;
+            case INITIAL_STOCK, RESTOCK, ORDER_RESTORE -> delta > 0;
+        };
+        if (balanceBefore < 0 || !validDirection) {
             throw new InvalidInventoryOperationException("Stock movement balances do not match " + type + ".");
         }
         this.product = product;
+        this.order = order;
         this.movementType = type;
         this.balanceBefore = balanceBefore;
         this.balanceAfter = balanceAfter;
-        this.quantityDelta = balanceAfter - balanceBefore;
+        this.quantityDelta = delta;
         this.reason = reason;
     }
 
     public static StockMovement initialStock(Product product) {
-        return new StockMovement(product, StockMovementType.INITIAL_STOCK, 0L, null);
+        return new StockMovement(product, null, StockMovementType.INITIAL_STOCK, 0L, null);
     }
 
     public static StockMovement restock(Product product, long balanceBefore) {
-        return new StockMovement(product, StockMovementType.RESTOCK, balanceBefore, null);
+        return new StockMovement(product, null, StockMovementType.RESTOCK, balanceBefore, null);
     }
 
     public static StockMovement adjustment(Product product, long balanceBefore, String reason) {
         if (reason == null || reason.isBlank() || reason.length() > 500) {
             throw new InvalidInventoryOperationException("Stock adjustment requires a reason of up to 500 characters.");
         }
-        return new StockMovement(product, StockMovementType.ADJUSTMENT, balanceBefore, reason);
+        return new StockMovement(product, null, StockMovementType.ADJUSTMENT, balanceBefore, reason);
+    }
+
+    public static StockMovement orderDeduction(Order order, Product product, long balanceBefore) {
+        return new StockMovement(product, Objects.requireNonNull(order), StockMovementType.ORDER_DEDUCTION,
+                balanceBefore, null);
+    }
+
+    public static StockMovement orderRestoration(Order order, Product product, long balanceBefore, String reason) {
+        return new StockMovement(product, Objects.requireNonNull(order), StockMovementType.ORDER_RESTORE,
+                balanceBefore, reason);
     }
 }
