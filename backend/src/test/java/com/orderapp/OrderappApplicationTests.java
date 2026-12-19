@@ -1,9 +1,9 @@
 package com.orderapp;
 
+import com.orderapp.testsupport.SqlServerBackendTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+@SqlServerBackendTest
 class OrderappApplicationTests {
 
 	@Test

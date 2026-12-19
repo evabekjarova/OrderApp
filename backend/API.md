@@ -37,6 +37,7 @@ The backend serves JSON under `/api`. IDs are positive integers and expected ver
 | GET `/api/stock-movements` | Movement filters and pagination | 200, page of stock movements |
 
 Item creation returns the updated parent order and its version. There is no standalone item GET URL.
+Item mutations advance the parent order version. The order header's `updatedAt` reflects updates to the header itself.
 
 ## Query parameters
 
