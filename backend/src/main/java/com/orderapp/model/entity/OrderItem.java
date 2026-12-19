@@ -1,5 +1,6 @@
 package com.orderapp.model.entity;
 
+import com.orderapp.exception.BusinessRuleViolationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,6 +15,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Nationalized;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -39,4 +41,34 @@ public class OrderItem extends AuditedEntity {
 
     @Column(name = "unit_price", precision = 12, scale = 2, nullable = false)
     private BigDecimal unitPrice;
+
+    public OrderItem(Order order, Product product, int quantity, BigDecimal unitPrice) {
+        this.order = Objects.requireNonNull(order);
+        order.requireDraft();
+        copyProductSnapshot(product);
+        applyQuantityAndPrice(quantity, unitPrice);
+    }
+
+    public void updateDetails(int quantity, BigDecimal unitPrice) {
+        order.requireDraft();
+        applyQuantityAndPrice(quantity, unitPrice);
+    }
+
+    public void changeProduct(Product product) {
+        order.requireDraft();
+        copyProductSnapshot(product);
+    }
+
+    private void copyProductSnapshot(Product product) {
+        this.product = Objects.requireNonNull(product);
+        productName = product.getName();
+    }
+
+    private void applyQuantityAndPrice(int quantity, BigDecimal unitPrice) {
+        if (quantity <= 0 || unitPrice == null || unitPrice.signum() < 0) {
+            throw new BusinessRuleViolationException("An order item requires a positive quantity and a non-negative price.");
+        }
+        this.quantity = quantity;
+        this.unitPrice = unitPrice;
+    }
 }

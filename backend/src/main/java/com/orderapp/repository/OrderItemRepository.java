@@ -19,6 +19,13 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     boolean existsByOrder_IdAndProduct_IdAndOrder_DeletedAtIsNull(long orderId, long productId);
 
     @Query("""
+            select i from OrderItem i join fetch i.product
+            where i.order.id = :orderId and i.order.deletedAt is null
+            order by i.id
+            """)
+    List<OrderItem> findCopySourceItems(@Param("orderId") long orderId);
+
+    @Query("""
             select i.id as id, i.product.id as productId, i.productName as productName,
                    i.quantity as quantity, i.unitPrice as unitPrice, i.unitPrice * i.quantity as lineTotal
             from OrderItem i

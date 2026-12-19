@@ -45,4 +45,14 @@ public class OrderStatusHistory extends BaseEntity {
     @Generated
     @Column(name = "changed_at", nullable = false, updatable = false, columnDefinition = "datetime2(3)")
     private LocalDateTime changedAt;
+
+    private OrderStatusHistory(Order order) {
+        this.order = order;
+        toStatus = OrderStatus.DRAFT;
+    }
+
+    public static OrderStatusHistory initialDraft(Order order) {
+        order.requireDraft();
+        return new OrderStatusHistory(order);
+    }
 }

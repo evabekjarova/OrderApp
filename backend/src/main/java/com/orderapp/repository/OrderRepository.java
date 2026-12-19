@@ -36,6 +36,8 @@ public interface OrderRepository extends Repository<Order, Long> {
 
     <S extends Order> S save(S order);
 
+    void flush();
+
     default Optional<Order> findById(Long id) {
         return findByIdAndDeletedAtIsNull(id);
     }

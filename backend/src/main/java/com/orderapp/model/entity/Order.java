@@ -1,5 +1,6 @@
 package com.orderapp.model.entity;
 
+import com.orderapp.exception.BusinessRuleViolationException;
 import com.orderapp.model.enums.OrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +21,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -67,4 +70,39 @@ public class Order extends NumberedEntity {
 
     @Column(name = "deleted_at", columnDefinition = "datetime2(3)")
     private LocalDateTime deletedAt;
+
+    public Order(Customer customer, LocalDate orderDate, String note) {
+        copyCustomerSnapshot(customer);
+        this.orderDate = Objects.requireNonNull(orderDate);
+        this.note = note;
+    }
+
+    public void updateDetails(LocalDate orderDate, String note) {
+        requireDraft();
+        this.orderDate = Objects.requireNonNull(orderDate);
+        this.note = note;
+    }
+
+    public void changeCustomer(Customer customer) {
+        requireDraft();
+        copyCustomerSnapshot(customer);
+    }
+
+    public void softDelete(LocalDateTime deletedAt) {
+        requireDraft();
+        this.deletedAt = Objects.requireNonNull(deletedAt).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    public void requireDraft() {
+        if (status != OrderStatus.DRAFT || deletedAt != null) {
+            throw new BusinessRuleViolationException("Only a non-deleted draft order can be modified.");
+        }
+    }
+
+    private void copyCustomerSnapshot(Customer customer) {
+        this.customer = Objects.requireNonNull(customer);
+        customerName = customer.getName();
+        customerEmail = customer.getEmail();
+        customerBillingAddress = customer.getBillingAddress();
+    }
 }

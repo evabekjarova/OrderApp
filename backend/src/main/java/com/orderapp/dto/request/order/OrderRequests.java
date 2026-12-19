@@ -13,6 +13,8 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
+import static com.orderapp.validation.InputText.trimToNull;
+
 public final class OrderRequests {
 
     private OrderRequests() {
@@ -23,6 +25,9 @@ public final class OrderRequests {
             @NotNull LocalDate orderDate,
             @Size(max = 2000) String note
     ) {
+        public Create {
+            note = trimToNull(note);
+        }
     }
 
     public record Update(
@@ -31,6 +36,9 @@ public final class OrderRequests {
             @Size(max = 2000) String note,
             @NotNull @PositiveOrZero Long expectedVersion
     ) {
+        public Update {
+            note = trimToNull(note);
+        }
     }
 
     /** The source order ID is supplied separately. The new draft uses the requested date. */
