@@ -1,5 +1,6 @@
 package com.orderapp.model.entity;
 
+import com.orderapp.exception.BusinessRuleViolationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -10,6 +11,8 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Nationalized;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -39,4 +42,29 @@ public class Customer extends NumberedEntity {
 
     @Column(name = "archived_at", columnDefinition = "datetime2(3)")
     private LocalDateTime archivedAt;
+
+    public Customer(String name, String email, String phone, String billingAddress) {
+        updateDetails(name, email, phone, billingAddress);
+    }
+
+    public void updateDetails(String name, String email, String phone, String billingAddress) {
+        if (name == null || name.isBlank()) {
+            throw new BusinessRuleViolationException("Customer name is required.");
+        }
+        this.name = name;
+        this.email = email;
+        this.phone = phone;
+        this.billingAddress = billingAddress;
+    }
+
+    public void archive(LocalDateTime archivedAt) {
+        if (this.archivedAt == null) {
+            this.archivedAt = Objects.requireNonNull(archivedAt, "Archive time is required.")
+                    .truncatedTo(ChronoUnit.MILLIS);
+        }
+    }
+
+    public void reactivate() {
+        archivedAt = null;
+    }
 }

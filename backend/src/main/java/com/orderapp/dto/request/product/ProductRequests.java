@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
+import static com.orderapp.validation.InputText.trimToNull;
+
 public final class ProductRequests {
 
     private ProductRequests() {
@@ -26,6 +28,7 @@ public final class ProductRequests {
             @PositiveOrZero Long lowStockThreshold
     ) {
         public Create {
+            name = trimToNull(name);
             initialStock = initialStock == null ? 0L : initialStock;
             lowStockThreshold = lowStockThreshold == null ? 0L : lowStockThreshold;
         }
@@ -37,6 +40,9 @@ public final class ProductRequests {
             @NotNull @PositiveOrZero Long lowStockThreshold,
             @NotNull @PositiveOrZero Long expectedVersion
     ) {
+        public Update {
+            name = trimToNull(name);
+        }
     }
 
     public record Restock(
@@ -50,6 +56,10 @@ public final class ProductRequests {
             @NotBlank @Size(max = 500) String reason,
             @NotNull @PositiveOrZero Long expectedVersion
     ) {
+        public AdjustStock {
+            reason = trimToNull(reason);
+        }
+
         @JsonIgnore
         @AssertTrue(message = "quantityDelta must not be zero")
         public boolean isNonZeroAdjustment() {

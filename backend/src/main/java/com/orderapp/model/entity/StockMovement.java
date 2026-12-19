@@ -1,5 +1,6 @@
 package com.orderapp.model.entity;
 
+import com.orderapp.exception.InvalidInventoryOperationException;
 import com.orderapp.model.enums.StockMovementType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -54,4 +55,33 @@ public class StockMovement extends BaseEntity {
     @Generated
     @Column(name = "occurred_at", nullable = false, updatable = false, columnDefinition = "datetime2(3)")
     private LocalDateTime occurredAt;
+
+    private StockMovement(Product product, StockMovementType type, long balanceBefore, String reason) {
+        long balanceAfter = product.getStockQuantity();
+        if (balanceBefore < 0 || balanceBefore == balanceAfter
+                || (type != StockMovementType.ADJUSTMENT && balanceBefore > balanceAfter)) {
+            throw new InvalidInventoryOperationException("Stock movement balances do not match " + type + ".");
+        }
+        this.product = product;
+        this.movementType = type;
+        this.balanceBefore = balanceBefore;
+        this.balanceAfter = balanceAfter;
+        this.quantityDelta = balanceAfter - balanceBefore;
+        this.reason = reason;
+    }
+
+    public static StockMovement initialStock(Product product) {
+        return new StockMovement(product, StockMovementType.INITIAL_STOCK, 0L, null);
+    }
+
+    public static StockMovement restock(Product product, long balanceBefore) {
+        return new StockMovement(product, StockMovementType.RESTOCK, balanceBefore, null);
+    }
+
+    public static StockMovement adjustment(Product product, long balanceBefore, String reason) {
+        if (reason == null || reason.isBlank() || reason.length() > 500) {
+            throw new InvalidInventoryOperationException("Stock adjustment requires a reason of up to 500 characters.");
+        }
+        return new StockMovement(product, StockMovementType.ADJUSTMENT, balanceBefore, reason);
+    }
 }
