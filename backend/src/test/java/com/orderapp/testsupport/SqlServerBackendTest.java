@@ -4,6 +4,7 @@ import com.orderapp.OrderappApplication;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Inherited;
@@ -26,5 +27,6 @@ import java.lang.annotation.Target;
                 "spring.mail.test-connection=false"
         })
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public @interface SqlServerBackendTest {
 }

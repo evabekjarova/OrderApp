@@ -4,10 +4,12 @@
 
 ```cmd
 mvnw.cmd -o -B -ntp -DskipTests clean test-compile
-mvnw.cmd -o -B -ntp -Dtest=ApiMvcTest,DtoValidationTest,DtoMappingTest,CustomerServiceTest,ProductServiceTest,StockMovementServiceTest,OrderServicesTest,OrderStatusServiceTest test
+mvnw.cmd -o -B -ntp -Dtest=DemoDataInitializerTest,ApiMvcTest,DtoValidationTest,DtoMappingTest,CustomerServiceTest,ProductServiceTest,StockMovementServiceTest,OrderServicesTest,OrderStatusServiceTest test
 ```
 
 These commands compile the SQL Server test sources and run the unit and isolated MockMvc tests. They do not run the database suites.
+
+The initializer unit tests use simulated database and service responses. See [DEMO_DATA.md](DEMO_DATA.md) for the local demo profile and its separate approval requirement.
 
 ## SQL Server suites
 
