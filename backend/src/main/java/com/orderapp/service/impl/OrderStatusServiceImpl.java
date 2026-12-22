@@ -6,7 +6,6 @@ import com.orderapp.exception.BusinessRuleViolationException;
 import com.orderapp.exception.InvalidInventoryOperationException;
 import com.orderapp.exception.ResourceNotFoundException;
 import com.orderapp.mapper.HistoryMapper;
-import com.orderapp.model.entity.EmailNotification;
 import com.orderapp.model.entity.Order;
 import com.orderapp.model.entity.OrderStatusHistory;
 import com.orderapp.model.entity.Product;
@@ -14,7 +13,6 @@ import com.orderapp.model.entity.StockMovement;
 import com.orderapp.model.enums.OrderStatus;
 import com.orderapp.model.enums.StockMovementType;
 import com.orderapp.repository.CustomerRepository;
-import com.orderapp.repository.EmailNotificationRepository;
 import com.orderapp.repository.OrderItemRepository;
 import com.orderapp.repository.OrderRepository;
 import com.orderapp.repository.OrderStatusHistoryRepository;
@@ -33,8 +31,6 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
-import static com.orderapp.validation.InputText.trimToNull;
-
 @Service
 @Transactional(readOnly = true)
 public class OrderStatusServiceImpl implements OrderStatusService {
@@ -46,13 +42,12 @@ public class OrderStatusServiceImpl implements OrderStatusService {
     private final ProductRepository products;
     private final StockMovementRepository movements;
     private final OrderStatusHistoryRepository history;
-    private final EmailNotificationRepository notifications;
     private final Validator validator;
 
     public OrderStatusServiceImpl(OrderAccess orderAccess, OrderRepository orders, OrderItemRepository items,
                                   CustomerRepository customers, ProductRepository products,
                                   StockMovementRepository movements, OrderStatusHistoryRepository history,
-                                  EmailNotificationRepository notifications, Validator validator) {
+                                  Validator validator) {
         this.orderAccess = orderAccess;
         this.orders = orders;
         this.items = items;
@@ -60,7 +55,6 @@ public class OrderStatusServiceImpl implements OrderStatusService {
         this.products = products;
         this.movements = movements;
         this.history = history;
-        this.notifications = notifications;
         this.validator = validator;
     }
 
@@ -91,10 +85,7 @@ public class OrderStatusServiceImpl implements OrderStatusService {
 
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
         order.transitionTo(target, now);
-        OrderStatusHistory event = history.save(OrderStatusHistory.transition(order, previous, reason));
-        if (!draftCancellation) {
-            enqueueNotification(order, event, now);
-        }
+        history.save(OrderStatusHistory.transition(order, previous, reason));
 
         orderAccess.flushMutation(order, request.expectedVersion());
         return orderAccess.readDetail(order);
@@ -189,26 +180,6 @@ public class OrderStatusServiceImpl implements OrderStatusService {
         if (movements.existsByOrder_IdAndMovementType(orderId, type)) {
             throw new InvalidInventoryOperationException(message + " for order " + orderId + ".");
         }
-    }
-
-    private void enqueueNotification(Order order, OrderStatusHistory event, LocalDateTime now) {
-        String recipient = trimToNull(order.getCustomerEmail());
-        if (recipient == null || !validator.validateValue(EmailNotification.class, "recipientEmail", recipient).isEmpty()) {
-            return;
-        }
-
-        String statusText = switch (event.getToStatus()) {
-            case CONFIRMED -> "confirmed";
-            case PROCESSING -> "being processed";
-            case SHIPPED -> "shipped";
-            case DELIVERED -> "delivered";
-            case CANCELLED -> "cancelled";
-            case DRAFT -> throw new IllegalArgumentException("A draft cannot produce a status notification.");
-        };
-        String orderName = "Order " + order.getOrderNumber();
-        String subject = orderName + " " + statusText;
-        String body = orderName + " is " + statusText + ".";
-        notifications.save(EmailNotification.pending(event, recipient, subject, body, now));
     }
 
     private record LockedStock(Product product, long quantity) {

@@ -1,0 +1,34 @@
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+
+-- Match the edge whitespace removed by CustomerFields.normalize.
+DECLARE @whitespace nvarchar(40) = CONCAT(N' ',
+    NCHAR(9), NCHAR(10), NCHAR(11), NCHAR(12), NCHAR(13), NCHAR(28), NCHAR(29), NCHAR(30),
+    NCHAR(31), NCHAR(133), NCHAR(160), NCHAR(5760), NCHAR(8192), NCHAR(8193), NCHAR(8194), NCHAR(8195),
+    NCHAR(8196), NCHAR(8197), NCHAR(8198), NCHAR(8199), NCHAR(8200), NCHAR(8201), NCHAR(8202), NCHAR(8232),
+    NCHAR(8233), NCHAR(8239), NCHAR(8287), NCHAR(12288));
+
+IF EXISTS (
+    SELECT 1
+    FROM dbo.customers WITH (TABLOCKX, HOLDLOCK)
+    GROUP BY TRIM(@whitespace FROM email COLLATE Latin1_General_100_BIN2)
+                 COLLATE Latin1_General_100_CI_AS_KS_WS_SC
+    HAVING COUNT(*) > 1
+)
+    THROW 51007, 'Duplicate customer emails exist. Run the read-only customer email preflight and resolve duplicates before migrating.', 1;
+
+ALTER TABLE dbo.customers ADD email_key AS (
+    TRIM(CONCAT(N' ',
+        NCHAR(9), NCHAR(10), NCHAR(11), NCHAR(12), NCHAR(13), NCHAR(28), NCHAR(29), NCHAR(30),
+        NCHAR(31), NCHAR(133), NCHAR(160), NCHAR(5760), NCHAR(8192), NCHAR(8193), NCHAR(8194), NCHAR(8195),
+        NCHAR(8196), NCHAR(8197), NCHAR(8198), NCHAR(8199), NCHAR(8200), NCHAR(8201), NCHAR(8202), NCHAR(8232),
+        NCHAR(8233), NCHAR(8239), NCHAR(8287), NCHAR(12288)) FROM email COLLATE Latin1_General_100_BIN2)
+            COLLATE Latin1_General_100_CI_AS_KS_WS_SC
+) PERSISTED;
+
+CREATE UNIQUE INDEX UX_customers_email_key ON dbo.customers (email_key);

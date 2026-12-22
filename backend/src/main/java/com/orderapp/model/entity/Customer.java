@@ -1,9 +1,11 @@
 package com.orderapp.model.entity;
 
 import com.orderapp.exception.BusinessRuleViolationException;
+import com.orderapp.validation.CustomerFields;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Email;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,15 +31,16 @@ public class Customer extends NumberedEntity {
     private String name;
 
     @Nationalized
-    @Column(name = "email", length = 254)
+    @Email
+    @Column(name = "email", length = 254, nullable = false)
     private String email;
 
     @Nationalized
-    @Column(name = "phone", length = 40)
+    @Column(name = "phone", length = 40, nullable = false)
     private String phone;
 
     @Nationalized
-    @Column(name = "billing_address", length = 500)
+    @Column(name = "billing_address", length = 500, nullable = false)
     private String billingAddress;
 
     @Column(name = "archived_at", columnDefinition = "datetime2(3)")
@@ -48,13 +51,25 @@ public class Customer extends NumberedEntity {
     }
 
     public void updateDetails(String name, String email, String phone, String billingAddress) {
-        if (name == null || name.isBlank()) {
-            throw new BusinessRuleViolationException("Customer name is required.");
+        String requiredName = required(name, "name");
+        String requiredEmail = required(email, "email");
+        String requiredPhone = required(phone, "phone");
+        String requiredAddress = required(billingAddress, "billing address");
+        if (!requiredPhone.matches(CustomerFields.PHONE)) {
+            throw new BusinessRuleViolationException("Customer phone " + CustomerFields.PHONE_MESSAGE + ".");
         }
-        this.name = name;
-        this.email = email;
-        this.phone = phone;
-        this.billingAddress = billingAddress;
+        this.name = requiredName;
+        this.email = requiredEmail;
+        this.phone = requiredPhone;
+        this.billingAddress = requiredAddress;
+    }
+
+    private static String required(String value, String field) {
+        String normalized = CustomerFields.normalize(value);
+        if (normalized == null) {
+            throw new BusinessRuleViolationException("Customer " + field + " is required.");
+        }
+        return normalized;
     }
 
     public void archive(LocalDateTime archivedAt) {

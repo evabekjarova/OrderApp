@@ -6,6 +6,7 @@ import com.orderapp.dto.request.VersionRequest;
 import com.orderapp.dto.request.customer.CustomerRequests;
 import com.orderapp.dto.response.PageResponse;
 import com.orderapp.dto.response.customer.CustomerResponses;
+import com.orderapp.exception.DuplicateCustomerEmailException;
 import com.orderapp.exception.ResourceNotFoundException;
 import com.orderapp.mapper.CustomerMapper;
 import com.orderapp.mapper.PageMapper;
@@ -39,6 +40,9 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional
     public CustomerResponses.Detail create(CustomerRequests.Create request) {
         ServiceChecks.validate(validator, request);
+        if (customers.existsByEmailKey(request.email())) {
+            throw new DuplicateCustomerEmailException();
+        }
         var customer = new Customer(request.name(), request.email(), request.phone(), request.billingAddress());
         return CustomerMapper.toDetail(customers.saveAndFlush(customer));
     }
@@ -48,6 +52,9 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerResponses.Detail update(long customerId, CustomerRequests.Update request) {
         ServiceChecks.validate(validator, request);
         Customer customer = requireCurrentCustomer(customerId, request.expectedVersion());
+        if (customers.existsByEmailKeyExcludingCustomer(request.email(), customerId)) {
+            throw new DuplicateCustomerEmailException();
+        }
         customer.updateDetails(request.name(), request.email(), request.phone(), request.billingAddress());
         return flushAndMap(customer, customerId, request.expectedVersion());
     }

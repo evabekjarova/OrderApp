@@ -3,33 +3,26 @@ package com.orderapp.service.impl;
 import com.orderapp.dto.request.VersionRequest;
 import com.orderapp.dto.request.order.OrderItemRequests;
 import com.orderapp.dto.response.order.OrderResponses;
-import com.orderapp.exception.BusinessRuleViolationException;
 import com.orderapp.exception.ResourceNotFoundException;
 import com.orderapp.model.entity.Order;
 import com.orderapp.model.entity.OrderItem;
-import com.orderapp.model.entity.Product;
 import com.orderapp.repository.OrderItemRepository;
-import com.orderapp.repository.ProductRepository;
 import com.orderapp.service.OrderItemService;
 import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
 
 @Service
 @Transactional
 public class OrderItemServiceImpl implements OrderItemService {
 
     private final OrderItemRepository items;
-    private final ProductRepository products;
     private final OrderAccess orderAccess;
     private final Validator validator;
 
-    public OrderItemServiceImpl(OrderItemRepository items, ProductRepository products, OrderAccess orderAccess,
+    public OrderItemServiceImpl(OrderItemRepository items, OrderAccess orderAccess,
                                 Validator validator) {
         this.items = items;
-        this.products = products;
         this.orderAccess = orderAccess;
         this.validator = validator;
     }
@@ -38,9 +31,9 @@ public class OrderItemServiceImpl implements OrderItemService {
     public OrderResponses.Detail add(long orderId, OrderItemRequests.Save request) {
         ServiceChecks.validate(validator, request);
         Order order = orderAccess.lockDraft(orderId, request.expectedOrderVersion());
-        Product product = activeProduct(request.productId());
+        var product = orderAccess.activeProduct(request.productId());
         requireUniqueProduct(orderId, request.productId());
-        var item = new OrderItem(order, product, request.quantity(), unitPrice(request, product));
+        var item = new OrderItem(order, product, request.quantity(), OrderAccess.unitPrice(request.unitPrice(), product));
 
         orderAccess.advanceItemChangeVersion(order, request.expectedOrderVersion());
         items.save(item);
@@ -52,7 +45,7 @@ public class OrderItemServiceImpl implements OrderItemService {
         ServiceChecks.validate(validator, request);
         Order order = orderAccess.lockDraft(orderId, request.expectedOrderVersion());
         OrderItem item = requireItem(orderId, itemId);
-        Product product = activeProduct(request.productId());
+        var product = orderAccess.activeProduct(request.productId());
         boolean changedProduct = orderAccess.referenceId(item.getProduct()) != request.productId();
         if (changedProduct) {
             requireUniqueProduct(orderId, request.productId());
@@ -62,7 +55,7 @@ public class OrderItemServiceImpl implements OrderItemService {
         if (changedProduct) {
             item.changeProduct(product);
         }
-        item.updateDetails(request.quantity(), unitPrice(request, product));
+        item.updateDetails(request.quantity(), OrderAccess.unitPrice(request.unitPrice(), product));
         return readAfterChange(order, request.expectedOrderVersion());
     }
 
@@ -77,23 +70,14 @@ public class OrderItemServiceImpl implements OrderItemService {
         return readAfterChange(order, request.expectedVersion());
     }
 
-    private Product activeProduct(long productId) {
-        return OrderAccess.requireActiveProduct(products.findById(productId).orElse(null), productId);
-    }
-
     private OrderItem requireItem(long orderId, long itemId) {
         return items.findByIdAndOrder_IdAndOrder_DeletedAtIsNull(itemId, orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order item in order " + orderId, itemId));
     }
 
     private void requireUniqueProduct(long orderId, long productId) {
-        if (items.existsByOrder_IdAndProduct_IdAndOrder_DeletedAtIsNull(orderId, productId)) {
-            throw new BusinessRuleViolationException("Product with ID " + productId + " is already in order " + orderId + ".");
-        }
-    }
-
-    private static BigDecimal unitPrice(OrderItemRequests.Save request, Product product) {
-        return request.unitPrice() == null ? product.getUnitPrice() : request.unitPrice();
+        OrderAccess.requireUniqueProduct(items.existsByOrder_IdAndProduct_IdAndOrder_DeletedAtIsNull(orderId, productId),
+                orderId, productId);
     }
 
     private OrderResponses.Detail readAfterChange(Order order, long expectedVersion) {

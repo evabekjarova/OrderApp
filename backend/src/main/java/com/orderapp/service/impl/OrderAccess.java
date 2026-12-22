@@ -11,10 +11,13 @@ import com.orderapp.model.entity.Order;
 import com.orderapp.model.entity.Product;
 import com.orderapp.repository.OrderItemRepository;
 import com.orderapp.repository.OrderRepository;
+import com.orderapp.repository.ProductRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
 import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
 
 @Component
 class OrderAccess {
@@ -23,11 +26,13 @@ class OrderAccess {
 
     private final OrderRepository orders;
     private final OrderItemRepository items;
+    private final ProductRepository products;
     private final EntityManager entityManager;
 
-    OrderAccess(OrderRepository orders, OrderItemRepository items, EntityManager entityManager) {
+    OrderAccess(OrderRepository orders, OrderItemRepository items, ProductRepository products, EntityManager entityManager) {
         this.orders = orders;
         this.items = items;
+        this.products = products;
         this.entityManager = entityManager;
     }
 
@@ -84,5 +89,19 @@ class OrderAccess {
             throw new BusinessRuleViolationException("Product with ID " + productId + " is archived.");
         }
         return product;
+    }
+
+    Product activeProduct(long productId) {
+        return requireActiveProduct(products.findById(productId).orElse(null), productId);
+    }
+
+    static BigDecimal unitPrice(BigDecimal agreedPrice, Product product) {
+        return agreedPrice == null ? product.getUnitPrice() : agreedPrice;
+    }
+
+    static void requireUniqueProduct(boolean duplicate, long orderId, long productId) {
+        if (duplicate) {
+            throw new BusinessRuleViolationException("Product with ID " + productId + " is already in order " + orderId + ".");
+        }
     }
 }

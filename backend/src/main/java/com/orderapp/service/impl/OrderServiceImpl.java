@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 
 @Service
 @Transactional(readOnly = true)
@@ -50,6 +51,17 @@ public class OrderServiceImpl implements OrderService {
         ServiceChecks.validate(validator, request);
         var draft = new Order(activeCustomer(request.customerId()), request.orderDate(), request.note());
         Order saved = saveDraft(draft);
+        if (!request.items().isEmpty()) {
+            var productIds = new HashSet<Long>();
+            var initialItems = new ArrayList<OrderItem>(request.items().size());
+            for (var line : request.items()) {
+                long productId = line.productId();
+                OrderAccess.requireUniqueProduct(!productIds.add(productId), saved.getId(), productId);
+                var product = orderAccess.activeProduct(productId);
+                initialItems.add(new OrderItem(saved, product, line.quantity(), OrderAccess.unitPrice(line.unitPrice(), product)));
+            }
+            items.saveAll(initialItems);
+        }
         orders.flush();
         return orderAccess.readDetail(saved);
     }

@@ -1,50 +1,61 @@
-# Backend tests
+# Backend build and manual verification
 
-## Offline verification
+## First build and Maven TLS errors on Windows
 
-```cmd
-mvnw.cmd -o -B -ntp -DskipTests clean test-compile
-mvnw.cmd -o -B -ntp -Dtest=DemoDataInitializerTest,ApiMvcTest,DtoValidationTest,DtoMappingTest,CustomerServiceTest,ProductServiceTest,StockMovementServiceTest,OrderServicesTest,OrderStatusServiceTest test
-```
-
-These commands compile the SQL Server test sources and run the unit and isolated MockMvc tests. They do not run the database suites.
-
-The initializer unit tests use simulated database and service responses. See [DEMO_DATA.md](DEMO_DATA.md) for the local demo profile and its separate approval requirement.
-
-## SQL Server suites
-
-The database suites require approval before execution. The only target is the existing local `OrderAppRepositoryTestDB` at `localhost:1433`. Its dedicated login needs access to that database, permissions for the fixture operations, and permissions to apply any pending Flyway migrations. Grant access only on the test database. The test DataSource uses the existing Microsoft JDBC driver with bounded timeouts.
-
-From Windows CMD, set the opt-in and credentials after approval. Enter the test password at the prompt. CMD displays the prompt input. These variables are local to the CMD session.
+Run Maven online for the first build or when a dependency is missing from the local cache. Omit `-o` and check that Maven settings do not enable `<offline>true</offline>`. For example, from the backend directory in Windows CMD:
 
 ```cmd
-cd /d "%USERPROFILE%\Desktop\OrderApp\backend"
-set "ORDERAPP_RUN_REPOSITORY_TESTS=true"
-set "ORDERAPP_TEST_DB_USERNAME=orderapp_test_user"
-set "ORDERAPP_TEST_DB_PASSWORD="
-set /p "ORDERAPP_TEST_DB_PASSWORD=Enter the dedicated SQL Server test password: "
+mvnw.cmd -U -B -ntp clean verify
 ```
 
-Run the repository tests, the full-backend tests, or the complete suite with the corresponding command.
+If Maven Central is reachable but Java reports `PKIX path building failed`, and the required CA is already trusted by Windows, use the Windows root certificate store for this Maven invocation:
 
 ```cmd
-mvnw.cmd -o -B -ntp -Dtest=RepositoryIntegrationTest test
-mvnw.cmd -o -B -ntp -Dtest=OrderappApplicationTests,BackendCrudIntegrationTest,BackendWorkflowIntegrationTest,BackendConcurrencyIntegrationTest test
-mvnw.cmd -o -B -ntp clean test
+mvnw.cmd -U -B -ntp "-Djavax.net.ssl.trustStoreType=Windows-ROOT" "-Djavax.net.ssl.trustStore=NONE" clean verify
 ```
 
-Clear the variables when finished or close the CMD session.
+The Windows store provides the trusted certificates and TLS verification remains enabled. `NONE` indicates that the store does not use a trust-store file. The `-U` option retries previously missing artifact downloads without clearing the local cache.
+
+## Customer contact migration
+
+`V6__require_customer_contact_details.sql` makes email, phone, and billing address `NOT NULL` and checks all required customer fields for blank values. It stops before changing the schema if existing records are incompatible. It preserves existing records and historical order snapshots.
+
+Before starting the updated backend on the development database, run [customer-contact-preflight.sql](customer-contact-preflight.sql) in SSMS against `OrderAppDB`, or from the backend directory in Windows CMD with a Windows account that can read the database.
 
 ```cmd
-set "ORDERAPP_TEST_DB_PASSWORD="
-set "ORDERAPP_TEST_DB_USERNAME="
-set "ORDERAPP_RUN_REPOSITORY_TESTS="
+sqlcmd -S tcp:localhost,1433 -d OrderAppDB -E -N -C -b -i customer-contact-preflight.sql
 ```
 
-## Isolation
+Zero result rows means no missing or blank required values were found. If any rows appear, stop before backend startup and obtain the real missing information for the listed customer numbers. This query prints identifiers and field flags only. The application validates email and phone format on customer writes.
 
-- All database tests require the explicit environment opt-in. The context smoke test also uses the guarded SQL Server configuration. Its default application configuration is replaced by a test-only classpath file.
-- Every connection verifies `DB_NAME()` before it is returned to Flyway, Hibernate, or the tests. The target URL is fixed. Flyway clean is disabled, and the migration history is preserved.
-- MockMvc uses the full application context with the real controllers, services, repositories, and transactions. API fixtures are committed by the application and cleaned up by unique fixture name in foreign key order. SQL Server identity and sequence counters can advance during the suite.
-- Rollback tests use a request-thread Hibernate statement inspector to redirect a selected write to a verified missing table. SQL Server raises the failure during the normal application transaction. The tests verify the persisted outcome in a new transaction. The injector requires no test triggers, schema changes, service mocks, or production code.
-- The concurrency cases run in separate MockMvc worker threads with a start barrier and bounded client and JDBC timeouts. Run this suite against the dedicated database without other processes writing to its fixtures.
+## Customer email uniqueness preflight
+
+Run [customer-email-preflight.sql](customer-email-preflight.sql) in SSMS against `OrderAppDB`, or from the backend directory in Windows CMD with a Windows account that can read the database.
+
+```cmd
+sqlcmd -S tcp:localhost,1433 -d OrderAppDB -E -N -C -b -i customer-email-preflight.sql
+```
+
+The query reports groups of customer IDs and numbers without printing email addresses. An empty duplicate result allows Flyway to apply `V7__enforce_unique_customer_email.sql`. If duplicate rows appear, pause migration and obtain approval for a data correction. V7 checks the same rule and stops before adding the persisted key and unique index if any duplicates exist. The index compares trimmed addresses case-insensitively across the entire directory, including archived records. The migration leaves stored customer emails unchanged.
+
+## Remove the retired email outbox
+
+`V8__drop_email_notifications.sql` removes the retired outbox table and its rows, indexes, and constraints. The six business tables are `dbo.customers`, `dbo.products`, `dbo.orders`, `dbo.order_items`, `dbo.stock_movements`, and `dbo.order_status_history`. Flyway's schema history table and the business number sequences are separate from those tables.
+
+1. Verify the target database, confirm that Flyway has successfully applied V1 through V7 on an existing installation, and take a restorable backup. Stop any running OrderApp instances, including older versions that may still access the outbox.
+2. In SSMS, inspect [table dependencies](https://learn.microsoft.com/en-us/sql/relational-databases/tables/view-the-dependencies-of-a-table) for `dbo.email_notifications` with an account that can view database object definitions. Check for incoming foreign keys and for views, procedures, functions, triggers, and synonyms that use the table. Review external consumers such as SQL Agent jobs, reports, and code that builds SQL dynamically. The foreign key from the outbox to `dbo.order_status_history` belongs to the outbox. If you find an incoming reference or another consumer, resolve it before applying V8.
+3. Deliberately start the backend from the `backend` directory with Flyway enabled and the normal profile, with `demo` inactive. Spring Boot applies the migration with `mvnw.cmd spring-boot:run`. Use Flyway to record the change in schema history.
+4. In SSMS, check the migration record and table list. Version `8` should have `success = 1`, and the six business tables above should appear. The table list can also include Flyway metadata and any local tables.
+
+   ```sql
+   SELECT version, script, success
+   FROM dbo.flyway_schema_history
+   WHERE version = '8';
+
+   SELECT name
+   FROM sys.tables
+   WHERE schema_id = SCHEMA_ID('dbo')
+   ORDER BY name;
+   ```
+
+   Confirm that `email_notifications` is absent and open the Orders, Customers, Products, and Inventory pages to verify their lists load.

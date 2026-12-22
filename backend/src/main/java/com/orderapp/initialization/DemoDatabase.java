@@ -10,7 +10,7 @@ import java.sql.SQLException;
 import java.util.Set;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("demo & !test")
+@Profile("demo")
 class DemoDatabase {
 
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "::1", "::ffff:127.0.0.1");

@@ -20,6 +20,20 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByCustomerNumber(String customerNumber);
 
+    @Query(value = """
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1 FROM dbo.customers WHERE email_key = :email
+            ) THEN 1 ELSE 0 END AS bit)
+            """, nativeQuery = true)
+    boolean existsByEmailKey(@Param("email") String email);
+
+    @Query(value = """
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1 FROM dbo.customers WHERE email_key = :email AND id <> :customerId
+            ) THEN 1 ELSE 0 END AS bit)
+            """, nativeQuery = true)
+    boolean existsByEmailKeyExcludingCustomer(@Param("email") String email, @Param("customerId") long customerId);
+
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Customer> findLockedById(Long id);

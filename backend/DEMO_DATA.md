@@ -1,6 +1,6 @@
 # Local demo data
 
-The `demo` Spring profile seeds the local development database for frontend development and demonstrations. The normal profile leaves the initializer disabled. The SQL Server integration suite activates the `test` profile, which excludes the initializer even if `demo` is also active.
+The `demo` Spring profile seeds the local development database for frontend development and demonstrations. The normal profile leaves the initializer disabled.
 
 ## Dataset
 
@@ -17,9 +17,11 @@ The `demo` Spring profile seeds the local development database for frontend deve
 | DELIVERED | 3 |
 | CANCELLED | 2 |
 
-One cancellation starts from a draft and the other follows confirmation and restores stock. Catalog creation, restocking, adjustment, confirmation, and cancellation produce the five inventory movement types. The normal workflow generates status history and pending outbox records.
+One cancellation starts from a draft and the other follows confirmation and restores stock. Catalog creation, restocking, adjustment, confirmation, and cancellation produce the five inventory movement types. The normal workflow generates status history.
 
 ## Safety and recovery
+
+All ten demo customers include the required name, email, phone, and billing address. Use the [customer contact preflight](TESTING.md#customer-contact-migration) to check existing records before applying V6. Existing demo rows require no reseed when their contact information already satisfies the contract.
 
 Spring Boot calls the `DemoDataInitializer` after the context starts. With `demo` active, the Flyway strategy first checks its actual SQL Server connection before allowing migrations. The runner verifies its own connection again. Both checks require the database name `OrderAppDB` and loopback addresses on both ends of the TCP connection. A mismatch aborts startup.
 
@@ -28,12 +30,6 @@ The runner holds a SQL Server application lock on a separate connection so simul
 The reserved markers `DEMO-Cxx | ` and `DEMO-Pxx | ` identify customer and product names, and `DEMO-Oxx | ` identifies order notes. Keep these markers reserved and run demo initialization while nobody is editing demo rows. The runner checks for duplicate markers and incompatible records, then resumes missing items or status transitions using persisted versions and history. It recognizes the inventory examples by movement history so a retry cannot apply the same stock change twice on an unchanged dataset.
 
 If a run is interrupted, rerun the same command. Completed service transactions are retained. If startup reports that a demo record differs from the seed plan, inspect the indicated marker before retrying. The initializer does not automatically overwrite, reactivate, or recreate a marked soft-deleted order. Keep marker text intact. The existing schema has no immutable demo key, so manually removing a marker can make the row undiscoverable. Copying a demo order can also copy its marker. For deliberate edits or copies, start in the normal profile and inspect any resulting conflicts before another demo run.
-
-## Email
-
-Seeding does not send email or generate PDFs. It uses reserved `example.com` recipients and leaves the workflow's outbox records in `PENDING`.
-
-Before implementing the delivery worker, add a fail-closed check that excludes reserved example-domain recipients and orders with demo markers from SMTP delivery in **every** profile. Demo rows survive a restart without `demo`, so a profile check alone cannot protect delivery. Test the exclusion with SMTP disabled or with a local capture server.
 
 ## Start and verify from Windows CMD
 

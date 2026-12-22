@@ -25,7 +25,7 @@ The backend serves JSON under `/api`. IDs are positive integers and expected ver
 | POST `/api/products/{productId}/stock-adjustments` | Stock adjustment body | 200, product detail |
 | GET `/api/orders` | Order filters and pagination | 200, page of order summaries |
 | GET `/api/orders/{orderId}` | Positive `orderId` | 200, order detail |
-| POST `/api/orders` | Create order body | 201, order detail, `Location: /api/orders/{orderId}` |
+| POST `/api/orders` | Create order body with optional initial items | 201, complete draft order detail, `Location: /api/orders/{orderId}` |
 | PUT `/api/orders/{orderId}` | Update order body | 200, order detail |
 | DELETE `/api/orders/{orderId}` | Required query parameter `expectedVersion` | 204, empty body |
 | POST `/api/orders/{orderId}/copy` | Copy order body | 201, new order detail, `Location: /api/orders/{newOrderId}` |
@@ -60,19 +60,28 @@ Send `Content-Type: application/json` for requests with a body. Fields are requi
 | Body | Fields |
 | --- | --- |
 | Version | `expectedVersion` |
-| Create customer | `name` (up to 200 characters), optional `email` (up to 254, valid if present), `phone` (up to 40), `billingAddress` (up to 500) |
+| Create customer | Required `name` (up to 200 characters), valid `email` (up to 254), `phone` (up to 40), and `billingAddress` (up to 500) |
 | Update customer | Same fields as create customer, plus `expectedVersion` |
 | Create product | `name` (up to 200 characters), `unitPrice`, optional `initialStock` and `lowStockThreshold` (non-negative, default zero) |
 | Update product | `name`, `unitPrice`, non-negative `lowStockThreshold`, `expectedVersion` |
 | Restock | Positive integer `quantity`, `expectedVersion` |
 | Stock adjustment | Nonzero signed integer `quantityDelta`, non-blank `reason` (up to 500 characters), `expectedVersion` |
-| Create order | Positive `customerId`, `orderDate` (`YYYY-MM-DD`), optional `note` (up to 2000 characters) |
-| Update order | Same fields as create order, plus `expectedVersion` |
+| Create order | Positive `customerId`, `orderDate` (`YYYY-MM-DD`), optional `note` (up to 2000 characters), optional `items` |
+| Initial item in `items` | Positive `productId`, positive integer `quantity`, optional `unitPrice`. A missing or null price uses the catalog price. |
+| Update order | Positive `customerId`, `orderDate`, optional `note`, and `expectedVersion` |
 | Copy order | `orderDate` for the new draft |
 | Status transition | `targetStatus`, `expectedVersion`, and `reason` (up to 500 characters, required for cancellation) |
 | Save item | Positive `productId`, positive integer `quantity`, `expectedOrderVersion`, optional `unitPrice`. An omitted or null price uses the catalog price. |
 
 The server assigns business numbers and audit timestamps and calculates totals. Stock changes go through their dedicated operations. Order and item deletion versions are query parameters, with no body.
+
+Customer email is required and compared case-insensitively after trimming edge whitespace. Active and archived customers share the same email namespace. Editing allows retaining the current customer's email. A conflicting address returns HTTP `409` with code `DUPLICATE_CUSTOMER_EMAIL` and an `email` field issue.
+
+Create, update and copy require an ISO calendar `orderDate` on or before today in the `Europe/Skopje` business timezone. Past dates are accepted. The frontend defaults new and copied drafts to that business day. Updating the date requires a draft, and copying leaves the source date intact.
+
+Customer contact fields are trimmed and must contain non-whitespace characters. Phone numbers accept 7 to 15 digits with an optional international prefix (`+` or `00`) and common formatting characters. The email must be valid. These requirements apply to create and update. Historical order snapshots can still omit contact details.
+
+Creating a draft persists the header, initial status history, and all initial items in one transaction. An invalid line rolls back the entire draft. Initial items require distinct active products and share the validation and pricing rules of draft item operations. They take no `expectedOrderVersion`. The new draft starts at version `0`, and the response provides generated identifiers, captured snapshots, line totals, the order total, and the current version. Quantities may exceed stock until confirmation. Draft creation does not deduct inventory.
 
 ## Response structures
 
@@ -96,8 +105,18 @@ Monetary values are decimal JSON strings. The currency is EUR. Dates use `YYYY-M
 Example create request for `POST /api/orders`
 
 ```json
-{"customerId":5,"orderDate":"2026-12-19","note":"Deliver before noon"}
+{
+  "customerId": 5,
+  "orderDate": "2026-12-19",
+  "note": "Deliver before noon",
+  "items": [
+    {"productId": 12, "quantity": 2},
+    {"productId": 13, "quantity": 3, "unitPrice": "1.25"}
+  ]
+}
 ```
+
+Omit `items` or pass `[]` to create an empty draft. A validation error can identify an initial line with a field path such as `items[1].quantity`.
 
 Example item request for `POST /api/orders/40/items`
 

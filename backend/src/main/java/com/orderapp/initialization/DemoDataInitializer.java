@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Objects;
 
 @Component
-@Profile("demo & !test")
+@Profile("demo")
 public class DemoDataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataInitializer.class);

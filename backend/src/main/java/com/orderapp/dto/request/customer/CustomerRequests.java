@@ -2,14 +2,16 @@ package com.orderapp.dto.request.customer;
 
 import com.orderapp.dto.request.PageOptions;
 import com.orderapp.dto.request.PageOptions.Direction;
+import com.orderapp.validation.CustomerFields;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
-import static com.orderapp.validation.InputText.trimToNull;
+import static com.orderapp.validation.CustomerFields.normalize;
 
 public final class CustomerRequests {
 
@@ -18,30 +20,32 @@ public final class CustomerRequests {
 
     public record Create(
             @NotBlank @Size(max = 200) String name,
-            @Email @Size(max = 254) String email,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = CustomerFields.PHONE, message = CustomerFields.PHONE_MESSAGE)
             @Size(max = 40) String phone,
-            @Size(max = 500) String billingAddress
+            @NotBlank @Size(max = 500) String billingAddress
     ) {
         public Create {
-            name = trimToNull(name);
-            email = trimToNull(email);
-            phone = trimToNull(phone);
-            billingAddress = trimToNull(billingAddress);
+            name = normalize(name);
+            email = normalize(email);
+            phone = normalize(phone);
+            billingAddress = normalize(billingAddress);
         }
     }
 
     public record Update(
             @NotBlank @Size(max = 200) String name,
-            @Email @Size(max = 254) String email,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = CustomerFields.PHONE, message = CustomerFields.PHONE_MESSAGE)
             @Size(max = 40) String phone,
-            @Size(max = 500) String billingAddress,
+            @NotBlank @Size(max = 500) String billingAddress,
             @NotNull @PositiveOrZero Long expectedVersion
     ) {
         public Update {
-            name = trimToNull(name);
-            email = trimToNull(email);
-            phone = trimToNull(phone);
-            billingAddress = trimToNull(billingAddress);
+            name = normalize(name);
+            email = normalize(email);
+            phone = normalize(phone);
+            billingAddress = normalize(billingAddress);
         }
     }
 

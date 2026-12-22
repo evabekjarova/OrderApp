@@ -65,6 +65,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return reply(problem(HttpStatus.CONFLICT, code, exception.getMessage(), request, List.of()));
     }
 
+    @ExceptionHandler(DuplicateCustomerEmailException.class)
+    public ResponseEntity<ProblemDetail> duplicateCustomerEmail(HttpServletRequest request) {
+        String message = DuplicateCustomerEmailException.MESSAGE;
+        return reply(problem(HttpStatus.CONFLICT, "DUPLICATE_CUSTOMER_EMAIL", message, request,
+                List.of(new FieldIssue("email", message))));
+    }
+
     @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
     public ResponseEntity<ProblemDetail> optimisticConflict(HttpServletRequest request) {
         return reply(problem(HttpStatus.CONFLICT, "VERSION_CONFLICT", "The resource changed. Reload it and try again.",
@@ -88,6 +95,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     "The resource is temporarily busy. Try again.", request, List.of());
             return ResponseEntity.status(problem.getStatus()).contentType(MediaType.APPLICATION_PROBLEM_JSON)
                     .header(HttpHeaders.RETRY_AFTER, "1").body(problem);
+        }
+        if (isCustomerEmailIndexViolation(exception)) {
+            return duplicateCustomerEmail(request);
         }
         if (exception instanceof DuplicateKeyException || hasSqlServerCode(exception, 547, 2601, 2627)) {
             return reply(problem(HttpStatus.CONFLICT, "DATA_INTEGRITY_CONFLICT",
@@ -184,6 +194,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         if (current.getErrorCode() == code) {
                             return true;
                         }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isCustomerEmailIndexViolation(Throwable exception) {
+        String index = DuplicateCustomerEmailException.INDEX_NAME;
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException hibernate
+                    && index.equalsIgnoreCase(hibernate.getConstraintName())) {
+                return true;
+            }
+            if (cause instanceof SQLException sql) {
+                for (SQLException current = sql; current != null; current = current.getNextException()) {
+                    String message = current.getMessage();
+                    if (current.getErrorCode() == 2601 && message != null
+                            && message.contains("'dbo.customers'") && message.contains("'" + index + "'")) {
+                        return true;
                     }
                 }
             }
