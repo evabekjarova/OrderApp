@@ -30,6 +30,7 @@ interface MovementFilters {
   movementType: MovementType | ''
   fromTime: string
   toTime: string
+  timeZone?: string
   direction: 'ASC' | 'DESC'
   pageNumber: number
   pageSize: number

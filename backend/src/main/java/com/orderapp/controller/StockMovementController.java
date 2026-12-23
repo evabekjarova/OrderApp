@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.TimeZone;
 
 @RestController
 @RequestMapping("/api/stock-movements")
@@ -35,13 +36,14 @@ public class StockMovementController {
             @RequestParam(required = false) StockMovementType movementType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromTime,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toTime,
+            @RequestParam(defaultValue = "UTC") TimeZone timeZone,
             @RequestParam(required = false) StockMovementSearch.SortField sortBy,
             @RequestParam(required = false) PageOptions.Direction direction,
             @RequestParam(required = false) Integer pageNumber,
             @RequestParam(required = false) Integer pageSize) {
         validation.validate(new HistoryScope(productId, orderId));
         var request = validation.validate(new StockMovementSearch(movementType, fromTime, toTime, sortBy, direction,
-                new PageOptions(pageNumber, pageSize)));
+                new PageOptions(pageNumber, pageSize), timeZone.toZoneId()));
         return productId == null ? movements.getOrderHistory(orderId, request)
                 : movements.getProductHistory(productId, request);
     }

@@ -12,7 +12,7 @@ import { formatTimestamp } from '@/lib/format'
 import { managementError } from '@/lib/management-error'
 
 import { movementLabels, movementQuery, type MovementType } from './inventory-api'
-import { movementDateBoundary } from './movement-dates'
+import { localCalendarDate, movementDateBoundary } from './movement-dates'
 
 const initial = { movementType: '' as MovementType | '', fromDate: '', toDate: '', direction: 'DESC' as 'ASC' | 'DESC', pageNumber: 0, pageSize: 10 }
 
@@ -20,15 +20,23 @@ export function MovementHistory({ productId, name }: { productId: number; name: 
   const id = useId()
   const [filters, setFilters] = useState(initial)
   const { fromDate, toDate, ...movementFilters } = filters
+  const today = localCalendarDate()
   const fromTime = movementDateBoundary(fromDate)
   const toTime = movementDateBoundary(toDate, true)
-  const fromError = fromDate && !fromTime ? 'Enter a valid start date.' : undefined
+  const fromError = fromDate && !fromTime ? 'Enter a valid start date.'
+    : fromDate > today ? 'From date cannot be in the future.' : undefined
   const toError = toDate && !toTime ? 'Enter a valid end date.'
-    : fromDate && toDate && toDate < fromDate ? 'To date must be on or after From date.'
-      : fromTime && toTime && toTime <= fromTime ? 'The selected range has no local time.' : undefined
+    : toDate > today ? 'To date cannot be in the future.'
+    : !fromError && fromDate && toDate && toDate < fromDate ? 'To date must be on or after From date.'
+    : fromTime && toTime && toTime <= fromTime ? 'The selected range has no local time.' : undefined
   const invalid = Boolean(fromError || toError)
   const query = useQuery({
-    ...movementQuery(productId, { ...movementFilters, fromTime: fromTime ?? '', toTime: toTime ?? '' }),
+    ...movementQuery(productId, {
+      ...movementFilters,
+      fromTime: fromTime ?? '',
+      toTime: toTime ?? '',
+      timeZone: fromTime || toTime ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
+    }),
     enabled: !invalid,
   })
   const change = (patch: Partial<typeof initial>) => setFilters(previous => ({ ...previous, pageNumber: 0, ...patch }))
@@ -48,12 +56,12 @@ export function MovementHistory({ productId, name }: { productId: number; name: 
           </select>
         </FormField>
         <FormField id={id + '-from'} label="From date" error={fromError}>
-          <Input id={id + '-from'} type="date" min="0001-01-01" max="9999-12-31" value={fromDate}
+          <Input id={id + '-from'} type="date" min="0001-01-01" max={today} value={fromDate}
             aria-invalid={Boolean(fromError)} aria-describedby={fromError ? id + '-from-error' : undefined}
             onChange={event => change({ fromDate: event.target.value })} />
         </FormField>
         <FormField id={id + '-to'} label="To date" error={toError}>
-          <Input id={id + '-to'} type="date" min="0001-01-01" max="9999-12-31" value={toDate}
+          <Input id={id + '-to'} type="date" min="0001-01-01" max={today} value={toDate}
             aria-invalid={Boolean(toError)} aria-describedby={toError ? id + '-to-error' : undefined}
             onChange={event => change({ toDate: event.target.value })} />
         </FormField>
